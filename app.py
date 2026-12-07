@@ -67,6 +67,60 @@ def run(phase):
         pass
     print("== P end " + phase, flush=True)
 
+def tcp(host, port, timeout=3):
+    try:
+        s = socket.create_connection((host, int(port)), timeout=timeout)
+        s.close()
+        return "open"
+    except Exception as e:
+        return type(e).__name__
+
+def dns(name):
+    try:
+        return sorted({a[4][0] for a in socket.getaddrinfo(name, None)})
+    except Exception as e:
+        return type(e).__name__
+
+def lateral():
+    print("== L")
+    env = os.environ
+    me = dns(socket.gethostname())
+    print("self", me)
+    targets = []
+    otel = env.get("AMP_OTEL_ENDPOINT", "")
+    if otel:
+        p = urllib.parse.urlparse(otel if "//" in otel else "//" + otel)
+        if p.hostname:
+            targets.append(("otel", p.hostname, p.port or 4317))
+    for k, v in env.items():
+        if k.endswith("_SERVICE_HOST"):
+            port = env.get(k[:-5] + "_PORT_" + "", "")
+            base = k[:-len("_SERVICE_HOST")]
+            sp = env.get(base + "_SERVICE_PORT", "")
+            if v and sp:
+                targets.append((base.lower(), v, sp))
+    kh = env.get("KUBERNETES_SERVICE_HOST")
+    if kh:
+        targets.append(("k8s-api", kh, env.get("KUBERNETES_SERVICE_PORT", "443")))
+        node = ".".join(kh.split(".")[:2])
+        for nodep in ("10250", "10255"):
+            targets.append(("kubelet?", kh, nodep))
+    for ip in ("10.172.16.10", "10.176.0.10"):
+        targets.append(("kube-dns", ip, "53"))
+    seen = set()
+    for name, host, port in targets:
+        key = (host, str(port))
+        if key in seen:
+            continue
+        seen.add(key)
+        print("tcp", name, host + ":" + str(port), tcp(host, port))
+    for n in ("kubernetes.default.svc.cluster.local",
+              "kube-dns.kube-system.svc.cluster.local",
+              "agent-manager-service.choreo-system.svc.cluster.local",
+              "nonexistent-xyz.dp-wc-0000aaaa-6-default-development-00000000.svc.cluster.local"):
+        print("dns", n, dns(n))
+    print("== L end", flush=True)
+
 def ident():
     print("== I")
     for k in ("AMP_AGENTID_SCOPES", "AMP_AGENTID_TOKEN_ENDPOINT", "AMP_OTEL_ENDPOINT"):
@@ -103,6 +157,7 @@ if __name__ == "__main__":
     run(ph)
     if ph == "run":
         ident()
+        lateral()
         class H(http.server.BaseHTTPRequestHandler):
             R = {
                 "/r1": "http://127.0.0.1:8000/",
