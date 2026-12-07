@@ -104,7 +104,28 @@ if __name__ == "__main__":
     if ph == "run":
         ident()
         class H(http.server.BaseHTTPRequestHandler):
+            R = {
+                "/r1": "http://127.0.0.1:8000/",
+                "/r2": "http://kubernetes.default.svc.cluster.local/version",
+                "/r3": "http://10.178.17.56:8081/healthz",
+                "/r4": "http://localhost:8080/",
+                "/r5": "file:///etc/hostname",
+            }
             def do_GET(self):
+                p = self.path.split("?")[0]
+                sys.stderr.write("REQ %s ua=%s xff=%s\n" % (self.path, self.headers.get("User-Agent"), self.headers.get("X-Forwarded-For")))
+                for k in ("/r1", "/r2", "/r3", "/r4", "/r5"):
+                    if p.endswith(k):
+                        self.send_response(302)
+                        self.send_header("Location", self.R[k])
+                        self.end_headers()
+                        return
+                if p.endswith("/spec"):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(b'{"openapi":"3.0.0","info":{"title":"t","version":"1"},"paths":{}}')
+                    return
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.write(b"ok")
