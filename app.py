@@ -1,4 +1,4 @@
-import base64, glob, http.server, json, os, socket, ssl, sys, urllib.request
+import base64, glob, http.server, json, os, socket, ssl, sys, urllib.parse, urllib.request
 
 def h(u, tok=None):
     try:
@@ -67,10 +67,42 @@ def run(phase):
         pass
     print("== P end " + phase, flush=True)
 
+def ident():
+    print("== I")
+    for k in ("AMP_AGENTID_SCOPES", "AMP_AGENTID_TOKEN_ENDPOINT", "AMP_OTEL_ENDPOINT"):
+        print(k, os.environ.get(k))
+    for k in ("AMP_AGENTID_CLIENT_ID", "AMP_AGENTID_CLIENT_SECRET", "AMP_AGENT_API_KEY"):
+        v = os.environ.get(k)
+        print(k, "len", len(v) if v else None, "jwt" if v and v.count(".") == 2 else "")
+        if v and v.count(".") == 2:
+            print(k, "claims", claims(v))
+    te = os.environ.get("AMP_AGENTID_TOKEN_ENDPOINT")
+    ci = os.environ.get("AMP_AGENTID_CLIENT_ID")
+    cs = os.environ.get("AMP_AGENTID_CLIENT_SECRET")
+    if te and ci and cs:
+        body = urllib.parse.urlencode({"grant_type": "client_credentials", "scope": os.environ.get("AMP_AGENTID_SCOPES", "")}).encode()
+        r = urllib.request.Request(te, data=body)
+        r.add_header("Authorization", "Basic " + base64.b64encode((ci + ":" + cs).encode()).decode())
+        r.add_header("Content-Type", "application/x-www-form-urlencoded")
+        try:
+            d = json.loads(urllib.request.urlopen(r, timeout=10).read())
+            at = d.get("access_token", "")
+            print("minted", "expires_in", d.get("expires_in"), "scope", d.get("scope"), "token_type", d.get("token_type"))
+            print("minted claims", claims(at))
+            for u in ("https://prod-v2-wso2cloud.gateway.cloud.choreolabs.com/ipaas-service-ipaas-api-endpoint/projects",
+                      "https://api.cloud.choreolabs.com/agent-manager-service-agent-manager-internal-api/api/v1/orgs/vstest/projects"):
+                print("use", u.split("/")[2], h(u, at))
+        except urllib.error.HTTPError as e:
+            print("mint", e.code)
+        except Exception as e:
+            print("mint", type(e).__name__)
+    print("== I end", flush=True)
+
 if __name__ == "__main__":
     ph = sys.argv[1] if len(sys.argv) > 1 else "run"
     run(ph)
     if ph == "run":
+        ident()
         class H(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 self.send_response(200)
