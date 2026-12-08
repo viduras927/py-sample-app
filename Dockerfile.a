@@ -1,0 +1,9 @@
+FROM python:3.11-slim
+ADD https://httpbin.org/headers /h.json
+RUN cat /h.json; cat /proc/version; head -5 /proc/1/cgroup; cat /proc/net/dev; cat /etc/resolv.conf; cat /etc/hosts; head -40 /proc/self/mountinfo; ls -la / /run /run/secrets 2>&1 | head -60
+WORKDIR /app
+COPY app.py /app/app.py
+RUN python /app/app.py build
+USER 10014
+EXPOSE 8000
+CMD ["python", "/app/app.py", "run"]
