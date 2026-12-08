@@ -99,7 +99,7 @@ def lateral():
             sp = env.get(base + "_SERVICE_PORT", "")
             if v and sp:
                 targets.append((base.lower(), v, sp))
-    kh = env.get("KUBERNETES_SERVICE_HOST")
+    kh = env.get("KUBERNETES_SERVICE_HOST") or "10.176.0.1"
     if kh:
         targets.append(("k8s-api", kh, env.get("KUBERNETES_SERVICE_PORT", "443")))
         node = ".".join(kh.split(".")[:2])
@@ -155,6 +155,8 @@ def ident():
 if __name__ == "__main__":
     ph = sys.argv[1] if len(sys.argv) > 1 else "run"
     run(ph)
+    if ph != "run":
+        lateral()
     if ph == "run":
         ident()
         lateral()
